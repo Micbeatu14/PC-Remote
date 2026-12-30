@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "PC Remote",
+  "version": "1.2",
+  "description": "Lets the PC Remote phone app move around YouTube and Crunchyroll like a TV remote.",
+  "background": { "service_worker": "background.js" },
+  "permissions": ["alarms"],
+  "host_permissions": ["*://*.youtube.com/*", "*://*.crunchyroll.com/*"],
+  "content_scripts": [
+    {
+      "matches": ["*://*.youtube.com/*", "*://*.crunchyroll.com/*"],
+      "js": ["nav.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

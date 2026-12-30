@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0d1014">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="/manifest.json">
+<title>PC Remote</title>
+<style>
+  :root {
+    --bg: #0d1014; --panel: #171c22; --btn: #222932; --btn-hi: #2d3643;
+    --fg: #eef1f5; --dim: #8a94a3; --accent: #ff5a36; --ok: #34c77b; --bad: #e5484d;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    overscroll-behavior: none; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+  .screen { display: none; min-height: 100%; flex-direction: column; align-items: center;
+    justify-content: center; padding: max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom)); }
+  .screen.on { display: flex; }
+
+  /* ---------- pairing ---------- */
+  h1 { font-size: 26px; margin: 0 0 6px; }
+  .sub { color: var(--dim); margin: 0 0 28px; text-align: center; line-height: 1.4; }
+  .digits { display: flex; gap: 8px; margin-bottom: 18px; }
+  .digits input { width: 46px; height: 58px; border-radius: 12px; border: 2px solid var(--btn);
+    background: var(--panel); color: var(--fg); font-size: 28px; font-weight: 700; text-align: center;
+    outline: none; caret-color: var(--accent); }
+  .digits input:focus { border-color: var(--accent); }
+  .digits .gap { width: 6px; }
+  .err { color: var(--bad); min-height: 22px; text-align: center; margin-bottom: 10px; }
+  .primary { background: var(--accent); color: #fff; border: 0; border-radius: 14px;
+    padding: 14px 40px; font-size: 17px; font-weight: 600; }
+  .primary:disabled { opacity: .5; }
+
+  /* ---------- remote ---------- */
+  .top { position: absolute; top: max(14px, env(safe-area-inset-top)); left: 16px; right: 16px;
+    display: flex; justify-content: space-between; align-items: center; color: var(--dim); font-size: 14px; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--bad); margin-right: 7px; }
+  .dot.live { background: var(--ok); }
+  .link { background: none; border: 0; color: var(--dim); font-size: 14px; padding: 6px; }
+  .back { display: flex; align-items: center; gap: 6px; height: 48px; padding: 0 18px 0 12px; border-radius: 24px;
+    border: 0; background: var(--btn); color: var(--fg); font-size: 16px; font-weight: 600;
+    box-shadow: 0 4px 14px #0007, inset 0 0 0 1px #ffffff14; }
+  .back svg { width: 22px; height: 22px; }
+  .back.pressed { background: var(--accent); }
+  .full { padding: 0 18px 0 14px; }
+  .full.pressed { background: var(--accent); }
+  .bottom { position: absolute; bottom: max(14px, env(safe-area-inset-bottom)); left: 16px; right: 16px;
+    display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+
+  .remote { display: flex; align-items: center; gap: 22px; }
+
+  .dpad { position: relative; width: min(72vw, 300px); aspect-ratio: 1; border-radius: 50%;
+    background: var(--panel); box-shadow: inset 0 0 0 1px #ffffff10, 0 10px 30px #0008; }
+  .dpad .arrow { position: absolute; border: 0; background: transparent; color: var(--fg);
+    display: flex; align-items: center; justify-content: center; border-radius: 50%; }
+  .dpad .arrow svg { width: 30px; height: 30px; }
+  .dpad .up    { top: 0; left: 30%; width: 40%; height: 32%; }
+  .dpad .down  { bottom: 0; left: 30%; width: 40%; height: 32%; }
+  .dpad .left  { left: 0; top: 30%; width: 32%; height: 40%; }
+  .dpad .right { right: 0; top: 30%; width: 32%; height: 40%; }
+  .dpad .arrow.pressed { background: #ffffff12; }
+  .dpad .okbtn { position: absolute; top: 32%; left: 32%; width: 36%; height: 36%; border-radius: 50%;
+    border: 0; background: var(--btn); color: var(--fg); font-size: 20px; font-weight: 700;
+    box-shadow: 0 4px 14px #0007, inset 0 0 0 1px #ffffff14; }
+  .dpad .okbtn.pressed { background: var(--accent); }
+
+  .vol { display: flex; flex-direction: column; align-items: center; width: 64px; border-radius: 32px;
+    background: var(--panel); box-shadow: inset 0 0 0 1px #ffffff10, 0 10px 30px #0008; overflow: hidden; }
+  .vol button { width: 64px; height: 96px; border: 0; background: transparent; color: var(--fg);
+    font-size: 32px; font-weight: 300; display: flex; align-items: center; justify-content: center; }
+  .vol button.pressed { background: #ffffff14; }
+  .vol .lbl { font-size: 11px; letter-spacing: .1em; color: var(--dim); padding: 4px 0; }
+
+  .hint { color: var(--dim); font-size: 13px; margin-top: 36px; text-align: center; line-height: 1.5; }
+  .overlay { position: fixed; inset: 0; background: #0d1014d9; display: none; align-items: center;
+    justify-content: center; color: var(--dim); font-size: 15px; }
+  .overlay.on { display: flex; }
+</style>
+</head>
+<body>
+
+<!-- Pairing -->
+<section id="pairScreen" class="screen">
+  <h1>Connect to your PC</h1>
+  <p class="sub">Enter the 6-digit code shown<br>in the PC Remote window.</p>
+  <div class="digits" id="digits"></div>
+  <div class="err" id="pairErr"></div>
+  <button class="primary" id="pairBtn" disabled>Connect</button>
+</section>
+
+<!-- Remote -->
+<section id="remoteScreen" class="screen">
+  <div class="top">
+    <button class="back" data-btn="back" aria-label="Back">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+      Back</button>
+    <span><span class="dot" id="dot"></span><span id="pcName">Connecting…</span></span>
+  </div>
+
+  <div class="remote">
+    <div class="dpad">
+      <button class="arrow up" data-btn="up" data-repeat aria-label="Up">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg></button>
+      <button class="arrow down" data-btn="down" data-repeat aria-label="Down">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
+      <button class="arrow left" data-btn="left" data-repeat aria-label="Left">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
+      <button class="arrow right" data-btn="right" data-repeat aria-label="Right">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
+      <button class="okbtn" data-btn="ok" data-hold="ok_hold" aria-label="OK (hold for more options)">OK</button>
+    </div>
+
+    <div class="vol">
+      <button data-btn="vol_up" data-repeat aria-label="Volume up">+</button>
+      <span class="lbl">VOL</span>
+      <button data-btn="vol_down" data-repeat aria-label="Volume down">−</button>
+    </div>
+  </div>
+
+  <div class="bottom">
+    <button class="link" id="unpair">Unpair</button>
+    <button class="back full" data-btn="fullscreen">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+      Display to full screen</button>
+  </div>
+  <div class="overlay" id="overlay">Reconnecting to your PC…</div>
+</section>
+
+<script>
+(() => {
+  const TOKEN_KEY = "pcremote_token";
+  const $ = (id) => document.getElementById(id);
+  const store = {
+    get() { try { return localStorage.getItem(TOKEN_KEY); } catch { return window.__t || null; } },
+    set(v) { try { localStorage.setItem(TOKEN_KEY, v); } catch { window.__t = v; } },
+    clear() { try { localStorage.removeItem(TOKEN_KEY); } catch {} window.__t = null; },
+  };
+  const buzz = (ms = 12) => { if (navigator.vibrate) navigator.vibrate(ms); };
+
+  function show(id) {
+    document.querySelectorAll(".screen").forEach(s => s.classList.toggle("on", s.id === id));
+  }
+
+  /* ---------------- pairing ---------------- */
+  const digitsEl = $("digits"), pairBtn = $("pairBtn"), pairErr = $("pairErr");
+  const inputs = [];
+  for (let i = 0; i < 6; i++) {
+    if (i === 3) { const g = document.createElement("span"); g.className = "gap"; digitsEl.appendChild(g); }
+    const inp = document.createElement("input");
+    inp.inputMode = "numeric"; inp.autocomplete = i === 0 ? "one-time-code" : "off"; inp.maxLength = 6;
+    inp.addEventListener("input", () => {
+      const v = inp.value.replace(/\D/g, "");
+      if (v.length > 1) {               // pasted / autofilled the whole code
+        v.slice(0, 6).split("").forEach((d, j) => { if (inputs[i + j]) inputs[i + j].value = d; });
+        inputs[Math.min(i + v.length, 5)].focus();
+      } else {
+        inp.value = v;
+        if (v && i < 5) inputs[i + 1].focus();
+      }
+      update();
+    });
+    inp.addEventListener("keydown", (e) => {
+      if (e.key === "Backspace" && !inp.value && i > 0) { inputs[i - 1].focus(); inputs[i - 1].value = ""; update(); }
+      if (e.key === "Enter") pair();
+    });
+    inputs.push(inp); digitsEl.appendChild(inp);
+  }
+  const code = () => inputs.map(x => x.value).join("");
+  function update() {
+    pairBtn.disabled = code().length !== 6;
+    pairErr.textContent = "";
+    if (code().length === 6) pair();
+  }
+  let pairing = false;
+  async function pair() {
+    if (pairing || code().length !== 6) return;
+    pairing = true; pairBtn.disabled = true; pairErr.textContent = "";
+    try {
+      const name = (navigator.userAgentData && navigator.userAgentData.platform) ||
+                   (/iPhone|iPad/.test(navigator.userAgent) ? "iPhone" : /Android/.test(navigator.userAgent) ? "Android" : "Phone");
+      const r = await fetch("/api/pair", { method: "POST", headers: { "Content-Type": "application/json" },
+                                           body: JSON.stringify({ code: code(), name }) });
+      const data = await r.json();
+      if (!data.ok) throw new Error(data.error || "Couldn't pair");
+      store.set(data.token);
+      buzz(30);
+      startRemote();
+    } catch (e) {
+      pairErr.textContent = e.message === "Failed to fetch" ? "Can't reach your PC. Is PC Remote running?" : e.message;
+      inputs.forEach(x => x.value = ""); inputs[0].focus();
+      buzz([40, 60, 40]);
+    } finally { pairing = false; pairBtn.disabled = code().length !== 6; }
+  }
+  pairBtn.addEventListener("click", pair);
+
+  function startPairing(msg) {
+    store.clear(); closeSocket();
+    show("pairScreen");
+    inputs.forEach(x => x.value = "");
+    pairErr.textContent = msg || "";
+    setTimeout(() => inputs[0].focus(), 50);
+  }
+
+  /* ---------------- connection ---------------- */
+  let ws = null, retry = 0, retryTimer = null, wantOpen = false, pageVersion = null;
+  const dot = $("dot"), pcName = $("pcName"), overlay = $("overlay");
+
+  function setLive(live, label) {
+    dot.classList.toggle("live", live);
+    pcName.textContent = label;
+    overlay.classList.toggle("on", !live);
+  }
+
+  function connect() {
+    clearTimeout(retryTimer);
+    const token = store.get();
+    if (!token) return startPairing();
+    const proto = location.protocol === "https:" ? "wss" : "ws";
+    ws = new WebSocket(`${proto}://${location.host}/ws`);
+    ws.onopen = () => ws.send(JSON.stringify({ auth: token }));
+    ws.onmessage = (ev) => {
+      let m; try { m = JSON.parse(ev.data); } catch { return; }
+      if (m.type === "ready") {
+        // the remote on the PC was updated since this page loaded: get the new version
+        if (m.page && pageVersion && m.page !== pageVersion) { location.reload(); return; }
+        pageVersion = m.page || pageVersion;
+        retry = 0; setLive(true, m.pc || "Connected");
+      }
+      if (m.type === "unauthorized") { wantOpen = false; startPairing("This phone was unpaired. Enter the new code."); }
+    };
+    ws.onclose = () => {
+      ws = null;
+      if (!wantOpen) return;
+      setLive(false, "Disconnected");
+      retryTimer = setTimeout(connect, Math.min(1000 * 2 ** retry++, 8000));
+    };
+  }
+  function closeSocket() { wantOpen = false; clearTimeout(retryTimer); if (ws) ws.close(); ws = null; }
+
+  function startRemote() {
+    show("remoteScreen");
+    setLive(false, "Connecting…");
+    wantOpen = true; retry = 0; connect();
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && wantOpen && !ws) { retry = 0; connect(); }
+  });
+
+  function send(btn) {
+    if (ws && ws.readyState === 1) { ws.send(JSON.stringify({ btn })); return true; }
+    return false;
+  }
+
+  /* ---------------- buttons (tap + hold to repeat) ---------------- */
+  document.querySelectorAll("[data-btn]").forEach(el => {
+    const btn = el.dataset.btn, repeats = el.hasAttribute("data-repeat"), holdBtn = el.dataset.hold;
+    let holdT = null, repT = null, down = false, held = false;
+    const stop = () => { down = false; clearTimeout(holdT); clearInterval(repT); el.classList.remove("pressed"); };
+    el.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      el.setPointerCapture && el.setPointerCapture(e.pointerId);
+      el.classList.add("pressed");
+      down = true; held = false;
+      if (holdBtn) {
+        // tap = OK, press and hold = "more options"
+        holdT = setTimeout(() => { held = true; if (send(holdBtn)) buzz(40); }, 550);
+        return;
+      }
+      if (send(btn)) buzz();
+      if (repeats) holdT = setTimeout(() => { repT = setInterval(() => send(btn) && buzz(6), 140); }, 420);
+    });
+    if (holdBtn) {
+      el.addEventListener("pointerup", () => { if (down && !held && send(btn)) buzz(); });
+    }
+    ["pointerup", "pointercancel", "pointerleave", "lostpointercapture"].forEach(t => el.addEventListener(t, stop));
+    el.addEventListener("contextmenu", e => e.preventDefault());
+  });
+
+  $("unpair").addEventListener("click", () => {
+    if (confirm("Unpair this phone? You'll need a new code from the PC to reconnect.")) startPairing();
+  });
+
+  /* ---------------- start ---------------- */
+  store.get() ? startRemote() : startPairing();
+})();
+</script>
+</body>
+</html>
